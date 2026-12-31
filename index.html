@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>Wrench Bay 3D</title>
+<meta name="claude:search" content="A realistic 3D car mechanic simulator. Walk a professional repair garage, raise a detailed sedan on a two-post lift, remove wheels, brakes, suspension and battery with the right tools, buy parts and finish repair orders for money and experience.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@500;600&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","addons":"./vendor/three/addons.min.js"}}</script>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud" hidden>
+    <div id="stats"></div>
+    <div id="top"><button id="lift" data-act="lift">Raise lift</button><button data-v="order">Order</button><button data-v="inv">Parts</button><button data-v="menu">Menu</button></div>
+    <div id="turn">Turn your phone sideways to play</div>
+    <div id="msg" role="status" hidden></div>
+    <div id="joy" aria-label="Walk"><i></i></div>
+    <div id="info" role="status" hidden></div>
+    <div id="choice" hidden></div>
+    <div id="tools"></div>
+    <div id="side"><button id="back" data-act="back" hidden>Step back</button></div>
+    <div id="panel" hidden></div>
+  </div>
+  <div id="fade"></div>
+  <div id="load"><h1>Wrench Bay</h1><div id="track"><div id="bar"></div></div><p id="loadtext">Rolling the car in (about 12 MB)</p></div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

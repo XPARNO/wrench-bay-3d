@@ -1,0 +1,39 @@
+WRENCH BAY 3D - HOW TO RUN IT
+=============================
+You need: this folder (unzipped), Python 3, and a current Chrome, Edge, Safari or Firefox.
+No internet is needed once you have these.
+
+IMPORTANT: do not double-click index.html. Browsers block the game's modules and 3D
+models when a page is opened straight from disk, so it has to come from a web server.
+
+ON A COMPUTER
+  Windows    double-click start-windows.bat
+  Mac/Linux  double-click start-mac-linux.command, or in a terminal, in this folder:
+             python3 serve.py
+  The game opens in your browser. If it does not, go to the address shown in the window.
+  No Python? Get it free from python.org, or with Node.js run:  npx serve  (needs internet once)
+  Mac says the file cannot be opened: use the terminal command above instead.
+
+ON A PHONE (same Wi-Fi as the computer)
+  In a terminal, in this folder:   python serve.py phone      (Mac/Linux: python3)
+  Type the "On your phone" address into the phone's browser and turn it sideways.
+  If your firewall asks, allow it on private networks. Use this on a network you trust:
+  while it runs, others on that Wi-Fi can open the game files too.
+
+ON THE WEB
+  Upload everything to any static web host (your own site, Netlify, GitHub Pages...).
+  There is nothing to build. index.html must stay at the top of the folder.
+
+GOOD TO KNOW
+  - Saves live in the browser, per address. Your career from Claude does not come along,
+    and localhost, your phone and a website each keep their own save.
+  - There are no sound files: js/audio.js generates every sound while you play.
+  - Three.js r188 is included in vendor/three.
+  - The Barlow typeface loads from Google Fonts when online. Offline, the game uses your
+    system font. Nothing else is loaded from outside this folder.
+  - Keep CREDITS.md with the game. The car model is CC BY 4.0, which requires credit.
+
+FOLDERS
+  index.html   start page          css/      interface style
+  js/          game code           assets/   car, props, hands, textures, lighting
+  vendor/      Three.js            tools/    tests and developer scripts, not needed to play (see README.md)
