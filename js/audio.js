@@ -1,4 +1,5 @@
 // Synthesised workshop sounds, no audio files.
+const QUIET = { set() { }, stop() { } };
 let ac, noise; export const audio = { muted: false };
 export function play(name, d = .85) {
   if (audio.muted) return; try { ac ??= new (self.AudioContext || self.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch { return; }
@@ -11,6 +12,15 @@ export function play(name, d = .85) {
     creak() { hit(0, 620, .16, .16, 9); hit(.08, 480, .14, .12, 9); }, press() { hit(0, 180, .1, .6); hit(.03, 1400, .05, .3, 3); },
     drip() { for (let i = 0; i < 4; i++) hit(i * .13, 2100 - i * 160, .04, .2, 12); }, pump() { hit(0, 700, .12, .14, .9); hit(.1, 1900, .03, .12, 4); }, gurgle() { for (let i = 0; i < 4; i++) hit(i * .05, 420 + (i * 173 % 300), .06, .16, 7); }, pour() { for (let i = 0; i * .06 < d; i++) hit(i * .06, 620 + (i * 211 % 420), .08, .09, 5); },
     grab() { hit(0, 420, .07, .34); }, slide() { hit(0, 700, .3, .1, .7); }, scrape() { hit(0, 1500, .26, .14, 2); hit(.1, 900, .2, .1, 2); }, stow() { hit(0, 240, .12, .32); }, thud() { hit(0, 130, .14, .7); hit(.02, 900, .05, .25); }, tick() { hit(0, 1800, .02, .14, 4); }, select() { hit(0, 2300, .014, .12, 6); },
-    lift() { hum(68, 74, 2.1, .08); hit(2.05, 300, .12, .4); }, latch() { hit(0, 900, .05, .5); hit(.07, 260, .12, .5); }, engine() { for (let i = 0; i < 7; i++) hit(i * .1, 230, .07, .5); hum(44, 33, 2.6, .16); }, cash() { hit(0, 5200, .05, .3, 8); hit(.09, 6800, .12, .3, 8); }, no() { hum(150, 120, .14, .05, 'triangle'); },
+    contactor() { hit(0, 1500, .03, .4, 3); hit(.012, 420, .05, .3); }, pawl() { hit(0, 1250, .05, .6, 3); hit(.02, 420, .11, .55, 2); hit(.05, 2600, .05, .16, 8); }, locked() { hit(0, 105, .24, 1); hit(.01, 520, .1, .45); hit(.05, 1500, .14, .16, 7); }, unlock() { hit(0, 900, .06, .5, 3); hit(.07, 1900, .05, .3, 5); hit(.13, 500, .1, .3); }, load() { hit(0, 240, .2, .3); hit(.05, 620, .2, .12, 8); }, down() { hit(0, 120, .2, .7); hit(.06, 300, .16, .25); }, valve() { hit(0, 2100, .05, .3, 3); }, relief() { hit(0, 2700, .5, .16, 6); hum(210, 190, .45, .05); },
+    latch() { hit(0, 900, .05, .5); hit(.07, 260, .12, .5); }, engine() { for (let i = 0; i < 7; i++) hit(i * .1, 230, .07, .5); hum(44, 33, 2.6, .16); }, cash() { hit(0, 5200, .05, .3, 8); hit(.09, 6800, .12, .3, 8); }, no() { hum(150, 120, .14, .05, 'triangle'); },
   }; E[name]?.();
+}
+/** A sound that lasts as long as the machine runs. 'motor': set(load, speed), 'oil': set(flow). */
+export function loop(name) {
+  if (audio.muted) return QUIET; play('none'); if (!ac || !noise) return QUIET; const t = ac.currentTime, out = ac.createGain(), nodes = [], N = (type, f, q) => { const s = ac.createBufferSource(), b = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; s.loop = true; b.type = type; b.frequency.value = f; b.Q.value = q; s.connect(b).connect(g).connect(out); s.start(); nodes.push(s); return { b, g }; }, O = (type, f, v) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = f; g.gain.value = v; o.connect(g).connect(out); o.start(); nodes.push(o); return { o, g }; };
+  out.gain.setValueAtTime(.0001, t); out.gain.exponentialRampToValueAtTime(1, t + .12); out.connect(ac.destination); const to = (p, v) => p.setTargetAtTime(v, ac.currentTime, .06); let set;
+  if (name === 'motor') { const a = O('sawtooth', 30, .05), b = O('triangle', 60, .12), w = O('sine', 420, 0), n = N('bandpass', 900, .8), l = N('lowpass', 180, 1); a.o.frequency.linearRampToValueAtTime(59, t + .28); b.o.frequency.linearRampToValueAtTime(118, t + .28); n.g.gain.value = .03; l.g.gain.value = .2; set = (load, speed) => { if (audio.muted) return to(out.gain, 0); to(a.o.frequency, 60 - load * 4); to(b.o.frequency, 120 - load * 8); to(w.o.frequency, 380 + load * 260); to(w.g.gain, .006 + load * .016); to(n.g.gain, .02 + speed * .05); }; }
+  else { const h = N('bandpass', 2400, .7), g = N('bandpass', 500, 2.5); h.g.gain.value = g.g.gain.value = 0; set = f => { if (audio.muted) return to(out.gain, 0); to(h.g.gain, f * .11); to(h.b.frequency, 1700 + f * 900); to(g.g.gain, f * .1); }; set(0); }
+  return { set, stop() { const e = ac.currentTime; out.gain.cancelScheduledValues(e); out.gain.setTargetAtTime(0, e, name === 'motor' ? .07 : .04); for (const q of nodes) q.stop(e + .5); if (name === 'motor') for (const q of nodes) if (q.frequency) q.frequency.setTargetAtTime(20, e, .12); } };
 }

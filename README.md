@@ -11,7 +11,8 @@ Car mechanic simulator, three.js r188, plain ES modules, no build step.
 | js/suspension.js | Front strut suspension, steering and rear multilink models. |
 | js/stations.js | Spring compressor and bench press. |
 | js/vehicle.js | Car body: paint, glass, hinged panels, engine bay, underbody. |
-| js/garage.js | Room, lights, lift, equipment, walking obstacles. |
+| js/garage.js | Room, lights, lift posts, equipment, walking obstacles. |
+| js/lift.js | The vehicle lift as a machine: power unit, controls, hydraulics, safety locks. |
 | js/picker.js | Finds the component under a touch with rays against the 3D meshes; solid parts in front always win. |
 | js/rig.js | Gloved hands, held tool, and the timeline of every operation, sounds included. |
 | js/hand.js | One skinned hand: finger poses, glove, sleeve. |
@@ -22,9 +23,15 @@ Car mechanic simulator, three.js r188, plain ES modules, no build step.
 | tools/optimize.mjs | Offline: source models to assets/*.glb. |
 | tools/playtest.py | End-to-end play test: gestures, picking, brakes, career, saves. |
 | tools/test_brakes.py | A full brake job by touch: hook, piston press, choosing parts, hose change, bleeding, fluid change. |
+| tools/test_lift.py | The lift: walking up, hold and let go, locks, interlocks, sounds in step, saves. |
 | tools/test_all_parts.py | Every part and fastener of the car off and on by touch, plus both stations. |
+| tools/build_single.mjs | Packs the game into one HTML file (needs esbuild). |
 | tools/harness.py | Shared by the browser tests: private web server, headless browser, helpers. |
 | tools/test_rules.mjs | Rules only: assemblies, save migration, every complaint to payment. |
+
+## Rule for workshop equipment
+
+Machines are operated at the machine. A new machine gets its controls as `control: true, machine: true` parts in data.js with their own `region`, is built with `userData.machine` set, and carries its interlocks in state.js. The player walks up, taps a control to select it, taps again to work it. No machine gets a button on the screen.
 
 ## Tests
 
@@ -33,6 +40,7 @@ Everything the tests need is in `tools/`. Playwright is the only thing to instal
     pip install playwright && playwright install chromium
     python3 tools/test_brakes.py
     python3 tools/playtest.py
+    python3 tools/test_lift.py
     python3 tools/test_all_parts.py
     node tools/test_rules.mjs
 

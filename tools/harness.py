@@ -88,3 +88,33 @@ class Mechanic:
         if during: self.step(during[1]); shot(self.g, during[0])
         a = self.js("""t=>{const G=__game;let vis=false,n=0,see=0;for(let i=0;i<500&&G.busy;i++){G.tick(.025);if(t!=='hand'&&G.rig.active&&G.rig.op){vis=vis||G.rig.tools[t].visible;if(i%8===0){G.scene.updateMatrixWorld(true);const o=G.camera.position.clone(),w=G.rig.tools[t].getWorldPosition(G.camera.position.clone());if(G.rig.op.p.type==='resv')w.y+=.1;n++;see+=G.picker.clear(w,G.rig.op.p.id,.03)?1:0}}}return{vis,seen:n?see/n:1}}""", tool); self.step(.5)
         return self.ok(name, sel and started and (tool == 'hand' or a['vis'] and a['seen'] >= .5) and check(), dict(sel=sel, started=started, msg=self.msg(), **a))
+
+
+class Lift:
+    """Works the vehicle lift the way a player does: walk to the post, tap a control twice, tap again to let go."""
+    def __init__(self, g): self.g = g; g.evaluate("()=>{const G=__game;G.step??=s=>{for(let i=0;i<Math.round(s/.025);i++)G.tick(.025)}}")
+    def js(self, code, *a): return self.g.evaluate(code, *a)
+    def step(self, s): self.js("s=>__game.step(s)", s)
+    def stand(self): self.js("()=>{const G=__game,P=G.player;P.leave();P.settle=false;P.pos.set(-2.95,1.64,.56);P.yaw=-Math.PI/2;P.pitch=-.1;G.select(null);G.step(.4)}")
+    def spot(self, id):
+        return self.js("""id=>{const G=__game,p=G.parts[id],V=G.camera.position.clone();G.scene.updateMatrixWorld(true);const o=[];p.object.traverse(m=>{if(!m.isMesh)return;const a=m.geometry.attributes.position;for(let i=0;i<a.count;i+=Math.max(1,a.count/30|0)){const s=V.clone().fromBufferAttribute(a,i).applyMatrix4(m.matrixWorld).project(G.camera);if(s.z<1)o.push([Math.round((s.x+1)*%d/2),Math.round((1-s.y)*%d/2)])}});const f=G.player.focus?.corner;
+          return o.filter(([x,y])=>x>2&&y>2&&x<%d&&y<%d&&document.elementFromPoint(x,y)?.tagName==='CANVAS'&&G.picker.pick(x,y,f,null,G.tool).id===id).sort((a,b)=>a[0]-b[0]).at(-1>>1)||null}""".replace('.at(-1>>1)', '[0]') % (W, H, W-2, H-2), id)
+    def tap(self, q): self.g.touchscreen.tap(q[0], q[1])
+    def at(self):
+        if self.js("()=>__game.player.focus?.corner") != 'lift':
+            self.stand(); self.tap(self.spot('lift:raise')); self.step(1.6)
+    def use(self, id):
+        self.at(); self.js("()=>__game.select(null)"); q = self.spot('lift:' + id); self.tap(q); self.step(.1); self.tap(q)
+    def let_go(self): self.tap((300, 200))
+    def wait(self, js, n=400):
+        for _ in range(n):
+            if self.js(js): return True
+            self.step(.1)
+        return False
+    def up(self, level=7):
+        self.use('raise'); self.wait(f"()=>__game.machine.level>={level}"); self.let_go(); self.rest()
+    def down(self, level=0):
+        self.use('locks'); self.wait("()=>!__game.busy"); self.use('lower'); self.wait(f"()=>!__game.machine.moving&&!__game.busy||__game.machine.level<={level}&&__game.machine.y>0&&{level}>0"); self.let_go(); self.rest()
+    def rest(self): self.wait("()=>!__game.busy&&!__game.machine.moving"); self.step(.2)
+    def leave(self):
+        if self.js("()=>!!__game.player.focus"): self.g.tap('#back'); self.step(.6)

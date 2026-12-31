@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Kit, std, PI, canvasTexture } from './kit.js';
 
 export const ROOM = { x: 5.5, z: 6, h: 4 };
-export const LIFT_HEIGHT = 1.15;
+export { LIFT_HEIGHT } from './lift.js';
 
 export function buildGarage(scene, { props, tex }) {
   const root = new THREE.Group(); scene.add(root); const blockers = [];
@@ -29,6 +29,7 @@ export function buildGarage(scene, { props, tex }) {
     g.strokeStyle = '#1a1c1e88'; g.lineWidth = 2; for (const x of [-2.75, 0, 2.75]) { g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), h); g.stroke(); } for (const z of [-3, 0, 3]) { g.beginPath(); g.moveTo(0, Z(z)); g.lineTo(w, Z(z)); g.stroke(); }
     g.strokeStyle = '#e2ab14'; g.lineWidth = .075 * s; g.strokeRect(X(-2.35), Z(-3), 4.7 * s, 6.1 * s);
     g.save(); g.beginPath(); g.rect(X(-2.35), Z(3.1), 4.7 * s, .32 * s); g.clip(); g.fillStyle = '#e2ab14'; g.fillRect(0, Z(3.1), w, .32 * s); g.fillStyle = '#17181a'; for (let x = -40; x < w + 80; x += .34 * s) { g.beginPath(); g.moveTo(x, Z(3.42)); g.lineTo(x + .17 * s, Z(3.42)); g.lineTo(x + .42 * s, Z(3.1)); g.lineTo(x + .25 * s, Z(3.1)); g.fill(); } g.restore();
+    g.lineWidth = .05 * s; g.strokeRect(X(-3), Z(.16), .72 * s, .8 * s); g.save(); g.translate(X(-2.64), Z(.56)); g.rotate(Math.PI / 2); g.fillStyle = '#e2ab14'; g.textAlign = 'center'; g.font = `800 ${.15 * s}px "Barlow Condensed","Arial Narrow",sans-serif`; g.fillText('LIFT', 0, -.05 * s); g.fillText('OPERATOR', 0, .13 * s); g.restore();
     // tyre tracks, stains and worn paint
     for (const x of [-.79, .79]) for (let i = 0; i < 70; i++) { g.fillStyle = `rgba(12,12,13,${.02 + Math.random() * .05})`; g.fillRect(X(x) - .1 * s + Math.random() * 6, Z(1 + Math.random() * 4.6), .2 * s, 30 + Math.random() * 120); }
     for (let i = 0; i < 34; i++) { const a = Math.random() * w, b = Math.random() * h, r = 8 + Math.random() * 46, q = g.createRadialGradient(a, b, 0, a, b, r); q.addColorStop(0, `rgba(14,11,8,${.12 + Math.random() * .3})`); q.addColorStop(1, 'rgba(14,11,8,0)'); g.fillStyle = q; g.fillRect(a - r, b - r, r * 2, r * 2); }
@@ -67,15 +68,15 @@ export function buildGarage(scene, { props, tex }) {
   for (const s of [-1, 1]) {
     const x = s * 1.8; kit.rbox(.5, .025, .62, .006, M.dark, x, .0125, lz); for (const a of [-.19, .19]) for (const b of [-.25, .25]) kit.cyl(.016, .03, M.steel, x + a, .035, lz + b, 'y', 6);
     kit.box(.03, 2.95, .3, M.lift, x + s * .12, 1.49, lz); for (const q of [-.145, .145]) kit.box(.26, 2.95, .022, M.lift, x, 1.49, lz + q).box(.022, 2.95, .05, M.lift, x - s * .12, 1.49, lz + q * .84);
-    kit.cyl(.034, 1.5, M.chrome, x + s * .02, 1.75, lz).cyl(.05, 1.05, M.dark, x + s * .02, .56, lz); kit.box(.3, .06, .36, M.lift, x, 2.97, lz); for (let y = .35; y < 2.8; y += .17) kit.box(.012, .06, .06, M.dark, x + s * .1, y, lz);
+    kit.cyl(.042, 1.05, M.dark, x + s * .05, .56, lz).cyl(.046, .03, M.steel, x + s * .05, 1.07, lz); kit.box(.3, .06, .36, M.lift, x, 2.97, lz); for (let y = .35; y < 2.8; y += 1.15 / 7) kit.box(.012, .06, .06, M.dark, x + s * .1, y, lz);
     for (const g of [[.5, .02], [.9, .02]]) kit.box(.004, .1, .18, M.yellow, x + s * .137, 1.3 + g[0], lz);
     const c = new Kit(); c.rbox(.16, .62, .22, .01, M.dark, x - s * .02, .42, lz).box(.2, .1, .3, M.lift, x - s * .12, .16, lz);
     for (const d of [-1, 1]) { const tz = d < 0 ? -.66 : 1.02, tx = s * .72, px = x - s * .17, pz = lz + d * .1, L = Math.hypot(tx - px, tz - pz), a = Math.atan2(tx - px, tz - pz), mx = (px + tx) / 2, mz = (pz + tz) / 2, ux = Math.sin(a), uz = Math.cos(a);
       c.box(.1, .075, L * .62, M.lift, px + ux * L * .31, .115, pz + uz * L * .31, 0, a, 0).box(.075, .055, L * .6, M.steel, px + ux * L * .7, .115, pz + uz * L * .7, 0, a, 0).cyl(.052, .12, M.dark, px, .115, pz).cyl(.028, .07, M.steel, tx, .15, tz).cyl(.062, .022, M.rubber, tx, .19, tz).cyl(.045, .05, M.lift, tx, .115, tz); }
     c.build(lift); block(x - .33, x + .33, lz - .42, lz + .42);
   }
-  kit.rbox(3.9, .12, .2, .01, M.lift, 0, 3.05, lz); kit.rbox(.2, .34, .24, .03, M.dark, 2.1, 1.5, lz).cyl(.075, .24, M.steel, 2.1, 1.78, lz).rbox(.2, .3, .24, .02, M.black, 2.1, 1.16, lz).cyl(.02, .02, M.red, 2.06, 1.55, lz + .13, 'z');
-  kit.tube([[1.92, 1.4, lz], [1.95, 2.4, lz + .1], [1.8, 2.95, lz + .1]], .012, M.black).tube([[-1.7, .05, lz + .3], [-1.6, 3, lz + .16], [0, 3.13, lz], [1.7, 3, lz + .1]], .01, M.black, 40);
+  kit.rbox(3.9, .12, .2, .01, M.lift, 0, 3.05, lz); // the power unit with its controls is in lift.js
+  kit.tube([[-1.975, 2.8, lz - .12], [-1.93, 3.02, lz - .1], [-1.6, 3.13, lz - .06], [0, 3.14, lz - .05], [1.6, 3.13, lz - .06], [1.95, 3.0, lz - .1], [1.96, 1.2, lz - .1]], .0085, M.black, 60).tube([[-1.965, 3, lz - .176], [-1.6, 3.12, lz - .09], [1.6, 3.12, lz - .09], [1.965, 3, lz - .12], [1.965, .8, lz - .03]], .004, M.steel, 60, 6);
 
   // ---- north wall: tool storage, bench, pegboard, desk ----
   const cabinet = (x, z, w, drawers, mat, ry = 0) => { const g = new Kit(), h = .92; g.rbox(w, h - .1, .52, .012, mat, 0, .1 + (h - .1) / 2, 0).rbox(w + .02, .035, .56, .008, M.black, 0, h + .015, .005); let y = .15; for (const dh of drawers) { g.rbox(w - .06, dh - .012, .02, .005, mat, 0, y + dh / 2, .262).rbox(w - .1, .018, .022, .006, M.chrome, 0, y + dh - .03, .278); y += dh; } for (const a of [-1, 1]) for (const b of [-1, 1]) g.cyl(.045, .035, M.rubber, a * (w / 2 - .08), .05, b * .19, 'x').box(.05, .05, .05, M.dark, a * (w / 2 - .08), .095, b * .19); const o = g.build(); o.position.set(x, 0, z); o.rotation.y = ry; root.add(o); return o; };
@@ -114,7 +115,7 @@ export function buildGarage(scene, { props, tex }) {
 
   // ---- roll-around equipment by the bay ----
   put('tool_cart', 3.05, 0, -.95, PI / 2, .92); put('metal_toolbox', 3.05, .885, -1.25, PI / 2 + .2, .8); put('Drill_01', 3.0, .885, -.75, .4); put('combination_wrench', 3.2, .895, -.95, .6); put('screwdriver', 2.9, .9, -1, 0, 1, PI / 2, .7); block(2.55, 3.55, -1.65, -.25);
-  put('metal_stool_02', -3.1, 0, -.4, .3); block(-3.35, -2.85, -.65, -.15);
+  put('metal_stool_02', -4.25, 0, -1.35, .3); block(-4.5, -4, -1.6, -1.1);
   // transmission jack and oil drain
   kit.cyl(.2, .1, M.dark, -3.15, .1, 1.7).cyl(.055, .85, M.lift, -3.15, .55, 1.7).cyl(.035, .4, M.chrome, -3.15, 1.1, 1.7).cyl(.24, .1, M.black, -3.15, 1.33, 1.7, 'y', 28, .28); for (let i = 0; i < 4; i++) { const a = i * PI / 2 + .4; kit.box(.36, .035, .05, M.lift, -3.15 + Math.cos(a) * .22, .1, 1.7 + Math.sin(a) * .22, 0, -a, 0).cyl(.045, .03, M.rubber, -3.15 + Math.cos(a) * .4, .045, 1.7 + Math.sin(a) * .4, 'x'); } block(-3.55, -2.75, 1.3, 2.1);
 

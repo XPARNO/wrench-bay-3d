@@ -55,9 +55,9 @@ with sync_playwright() as p:
     ON=['hub','axle0','rotor','bracket','brbolt0','brbolt1','gpin0','gpin1','padI','padO','caliper','cbolt1','cbolt0','wheel','nut0','nut2','nut1','nut3']
     # ------------------------------------------------ interface
     J("()=>__game.thin()");ok('from outside: the car is drawn, the closed engine bay is skipped',J("()=>{const G=__game;return G.car.root.visible&&G.scene.getObjectByName('bay')!==G.car.root&&!G.scene.getObjectByName('bay').visible&&G.parts['0:wheel'].object.visible}"))
-    ok('266 components, each with its own mesh and id',st('Object.keys(G.parts).length')==266 and J("()=>Object.values(__game.parts).every(p=>{let n=0;p.object.traverse(m=>{if(m.isMesh)n++});return n>0&&p.object.userData.id===p.id})"))
+    ok('269 components, each with its own mesh and id',st('Object.keys(G.parts).length')==269 and J("()=>Object.values(__game.parts).every(p=>{let n=0;p.object.traverse(m=>{if(m.isMesh)n++});return n>0&&p.object.userData.id===p.id})"))
     ok('no action button, no part menu',g.locator('#action,#work,[data-act=pick],[data-act=work]').count()==0 and not any(w in g.inner_text('#hud') for w in('Remove','Install','Tighten','Loosen')))
-    tapb('#lift');step(2.4);ok('lift raises the car',st('G.lift')==1)
+    L=Lift(g);ok('the lift has no button on the screen',g.locator('#lift,[data-act=lift]').count()==0 and 'ift' not in g.inner_text('#top'));L.up();L.leave();ok('lift raises the car from its own controls',st('G.lift')==1)
     view=lambda x,z,yaw:J("a=>{const G=__game,p=G.player;p.focus=null;G.select(null);p.settle=false;p.pos.set(a[0],1.64,a[1]);p.yaw=a[2];p.pitch=-.05;p.bob=0;G.step(.1)}",[x,z,yaw])
     stand=[(-2.9,-2.4,-1.95),(2.9,-2.4,1.95),(-2.9,3.3,-1.0),(2.9,3.3,1.0)];CN=['front left','front right','rear left','rear right']
     def goto(c):
@@ -118,7 +118,7 @@ with sync_playwright() as p:
         ok(f'{CN[c]}: all back, all torqued, inventory empty',st('s.inv.length')==0 and J("c=>Object.entries(__game.state.s.parts).filter(e=>e[0][0]==c).every(e=>e[1].on&&(e[1].tight||!__game.state.by[e[0]].fastener))",str(c)));tapb('#back');step(.6)
     # ------------------------------------------------ hood, doors, battery
     view(-3.0,-1.2,-1.5);dq=J("()=>{const G=__game;G.scene.updateMatrixWorld(true);const v=G.camera.position.clone().set(-.9,.75+G.car.root.position.y,-.3).project(G.camera);return[(v.x+1)*422,(1-v.y)*195]}");tap(*dq);step(.2);a=st('G.car.hinged.door_fl.target');tap(*dq);step(1);ok('doors take two taps',a==0 and st('G.car.hinged.door_fl.t')==1);J("()=>__game.toggle('door_fl')");step(1)
-    tapb('#lift');step(2.4);view(.5,-3.5,-2.97);hq=J("()=>{const G=__game;G.scene.updateMatrixWorld(true);const v=G.camera.position.clone().set(.05,.98,-1.35).project(G.camera);return[(v.x+1)*422,(1-v.y)*195]}");tap(*hq);tap(*hq);step(1);ok('hood opens with two taps',st('G.car.hinged.hood.t')==1,msg())
+    L.down();L.leave();ok('and lowers it again',st('G.lift')==0);view(.5,-3.5,-2.97);hq=J("()=>{const G=__game;G.scene.updateMatrixWorld(true);const v=G.camera.position.clone().set(.05,.98,-1.35).project(G.camera);return[(v.x+1)*422,(1-v.y)*195]}");tap(*hq);tap(*hq);step(1);ok('hood opens with two taps',st('G.car.hinged.hood.t')==1,msg())
     eq=J("()=>{const G=__game;G.scene.updateMatrixWorld(true);const v=G.camera.position.clone().set(-.06,.9,-1.45).project(G.camera);return[(v.x+1)*422,(1-v.y)*195]}");tap(*eq);step(2);ok('touching the engine bay moves in close',st('G.player.focus?.corner===null&&!!G.player.focus'),msg())
     do('bay:clamp0','remove','ratchet','engine bay');do('bay:battery','remove','hand','engine bay');do('bay:battery','install','hand','engine bay');do('bay:clamp0','install','ratchet','engine bay');do('bay:clamp0','tighten','torque','engine bay')
     tool('inspect');q=reach_view('bay:battery');tap(*q);tap(*q);step(2);ok('inspecting reveals the condition',st("G.state.part('bay:battery').seen") and 'condition' in msg(),msg());tapb('#back');J("()=>__game.toggle('hood')");step(1)
@@ -126,14 +126,14 @@ with sync_playwright() as p:
     # ------------------------------------------------ career, saves
     J("()=>{const s=__game.state;for(const k in s.s.parts)Object.assign(s.s.parts[k],{on:true,tight:true,cond:90});s.s.job={part:'0:padO',text:'A loud squeal when I brake.'};s.s.parts['0:padO'].cond=12;s.s.brake={level:.9,res:10,old:[9,9,9,9],air:[0,0,0,0],cap:true};s.seatPistons(s.s.parts);__game.refresh()}")
     m=st('s.money');rep=st('s.rep');tapb('[data-v=order]');tapb('[data-act=deliver]');ok('unrepaired car fails the road test',st('s.rep')==rep-5 and st('s.money')==m,msg());tapb('[data-v=inv]');tapb('[data-act=buy][data-i=padO]');ok('store works',st('s.money')==m-45 and st('s.inv.length')==1);tapb('[data-v=inv]')
-    tapb('#lift');step(2.4);goto(0)
+    L.up();L.leave();goto(0)
     for i in OFF[:8]+['padO']:do(f'0:{i}','remove',tl(i),'repair')
     J("()=>{const f=__game.player.focus;f.pan.set(0,0,0);f.a=.3;f.p=.1;f.d=1;__game.step(2)}");tool('hand');q=J("()=>{const G=__game;G.scene.updateMatrixWorld(true);const s=G.parts['0:padO'].object.parent.localToWorld(G.camera.position.clone().set(-.05,0,.118)).project(G.camera);return[(s.x+1)*422,(1-s.y)*195]}");tap(*q);ok('with new pads in stock, touching the pad seat previews them',st('G.sel')=='0:padO' and st('G.mount') and st("G.parts['0:padO'].object.visible"),(st('G.sel'),q));J("()=>__game.select(null)")
     tool('piston');q=reach_view('0:piston');tap(*q);tap(*q);step(5);ok('piston pressed back for the thicker pad',st("s.parts['0:caliper'].ext")==0,msg())
     for i in ['padO','caliper','cbolt0','cbolt1','wheel','nut0','nut2','nut1','nut3']:
         do(f'0:{i}','install',tl(i),'repair')
         if tl(i)!='hand':do(f'0:{i}','tighten','torque','repair')
-    ok('the new pad went on',st("G.state.part('0:padO').cond")==100);m=st('s.money');x=st('s.xp');tapb('[data-v=order]');tapb('[data-act=deliver]');time.sleep(2.2);ok('repair is paid, XP earned, next car arrives',st('s.money')==m+59+160+25 and st('s.xp')==x+150 and st('G.lift')==0,msg())
+    ok('the new pad went on',st("G.state.part('0:padO').cond")==100);m=st('s.money');x=st('s.xp');tapb('#back') if st('!!G.player.focus') else None;step(.5);L.down();L.leave();tapb('[data-v=order]');tapb('[data-act=deliver]');time.sleep(2.2);ok('repair is paid, XP earned, next car arrives',st('s.money')==m+59+160+25 and st('s.xp')==x+150 and st('G.lift')==0,msg())
     J("()=>{__game.state.s.money=4321;__game.state.save()}");saved=st('JSON.stringify(s)');g.reload();poll(g);ok('progress survives a reload',J("()=>JSON.stringify(__game.state.s)")==saved)
     now=json.loads(saved);prev=json.loads(saved)
     for k in list(prev['parts']):
@@ -142,7 +142,7 @@ with sync_playwright() as p:
     for c in(2,3):prev['parts'][f'{c}:strut']=dict(on=True,tight=True,cond=71,seen=False)
     for c in range(4):prev['parts'][f'{c}:pads']=dict(on=True,tight=True,cond=64,seen=False)
     for k in('brake','seq'):prev.pop(k)
-    prev['parts']['1:caliper']['on']=False;prev.pop('info');prev.pop('phase');prev['job']={'part':'0:pads','text':'t'};J("o=>localStorage.setItem('wbay2',JSON.stringify(o))",prev);g.reload();poll(g);ok('saves from the last version still load, bolts follow their part',J("()=>{const s=__game.state.s;return s.money===4321&&!s.parts['1:cbolt0'].on&&s.parts['0:cbolt0'].on&&s.parts['1:axle0'].on&&s.info===true&&s.parts['2:rspring'].cond===71&&!s.parts['2:strut']&&s.parts['0:strut'].sub.damper===s.parts['0:strut'].cond&&s.parts['f:rack'].on&&s.parts['0:padI'].cond===64&&s.parts['0:bracket'].on&&!s.parts['0:pads']}"))
+    prev['parts']['1:caliper']['on']=False;prev.pop('info');prev.pop('phase');prev['job']={'part':'0:pads','text':'t'};J("o=>localStorage.setItem('wbay2',JSON.stringify(o))",prev);g.reload();poll(g);ok('saves from the last version still load, bolts follow their part',J("()=>{const s=__game.state.s;return s.money===4321&&!s.parts['1:cbolt0'].on&&s.parts['0:cbolt0'].on&&s.parts['1:axle0'].on&&s.info===true&&s.parts['2:rspring'].cond===71&&!s.parts['2:strut']&&Math.min(...Object.values(s.parts['0:strut'].sub))===s.parts['0:strut'].cond&&s.parts['f:rack'].on&&s.parts['0:padI'].cond===64&&s.parts['0:bracket'].on&&!s.parts['0:pads']}"))
     tapb('[data-v=menu]');tapb('[data-act=info]');ok('the information panel can be switched off',not st('s.info'))
     err=[e for e in g.errs if 'TUNNEL' not in e and 'GL Driver' not in e and 'serialize' not in e];ok('no script or graphics errors',not err,err[:4]);b.close()
 ok.end()

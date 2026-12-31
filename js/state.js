@@ -1,5 +1,5 @@
 // Career rules and saving. Knows nothing about rendering.
-import { CORNERS, TYPES, TOOLS, JOBS, PAINTS, REGIONS, ASSEMBLIES, SUBNAME, subKeys, partList } from './data.js';
+import { CORNERS, TYPES, TOOLS, JOBS, PAINTS, REGIONS, LIFT, ASSEMBLIES, SUBNAME, subKeys, partList } from './data.js';
 const KEY = 'wbay2', OLD = 'wbay', LIST = partList(), BY = Object.fromEntries(LIST.map(p => [p.id, p])), rnd = n => Math.random() * n | 0;
 const FLUID_TOOLS = ['fluid', 'siphon'], thick = P => Math.min(P.padI, P.padO);
 const BASES = Object.fromEntries(Object.entries(ASSEMBLIES).map(([t, a]) => [a.base, { type: t, ...a }])), lowest = sub => Math.min(...Object.values(sub));
@@ -88,8 +88,11 @@ export class State {
   /** What stands in the way, or null. Independent of the tool in hand. */
   obstacle(id, ctx, tool = 'hand') {
     const p = BY[id], t = TYPES[p.type], s = this.s.parts[id], P = this.s.parts, low = q => this.label(q).toLowerCase(), squeezed = this.s.comp === 1;
-    if (!p.station && p.region !== null && ctx.lift < 1) return 'Raise the lift first';
-    if (!p.station && p.region === null && ctx.lift > 0) return 'Lower the lift first';
+    if (p.region === 'lift') return this.liftObstacle(p.type, ctx); const h0 = ctx.lift + .01, under = p.region === 'front' || p.region === 'rear';
+    if (!p.station && ctx.unlocked) return 'Set the lift on its safety locks first';
+    if (!p.station && ctx.moving) return 'Wait until the lift has settled on its locks';
+    if (!p.station && p.region !== null && h0 < (under ? LIFT.under : LIFT.wheel)) return under && h0 >= LIFT.wheel ? 'Raise the lift higher to work underneath' : 'Raise the lift first, at the left post';
+    if (!p.station && p.region === null && ctx.lift - .01 > LIFT.bay) return 'Lower the lift first, at the left post';
     if (t.needsOpen && !ctx.open(t.needsOpen)) return 'Open the hood first';
     const h = this.brakeObstacle(p, s, P, tool); if (h !== undefined) return h;
     if (p.type === 'crank') { if (!P['comp:spring'].on) return squeezed ? null : 'There is no spring to compress'; return squeezed && !(P['comp:mount'].on && P['comp:bnut0'].on && P['comp:bnut0'].tight) ? 'Fit the top mount and torque the centre nut before releasing' : null; }
@@ -105,6 +108,13 @@ export class State {
     if (!t.fastener) { const l = this.looseSupport(id); if (l) return 'Torque first: ' + low(l); if (this.bestSpare(p.type) < 0) return `No ${t.name.toLowerCase()} in your inventory. Buy one under Parts`; }
     return null;
   }
+  /** The machine's own interlocks. ctx: lift = height 0..1, unlocked = pawls held back, under = somebody is below the car. */
+  liftObstacle(type, ctx) {
+    if (ctx.moving) return 'The lift is still settling'; if (type === 'raise') return ctx.lift > .995 && !ctx.unlocked ? 'The lift is at its highest lock' : null;
+    if (type === 'locks') return ctx.lift < .01 ? 'The car is on the floor. There is nothing to release' : null;
+    if (ctx.under) return 'Not while you are under the car'; if (ctx.lift < .01) return 'The car is already on the floor'; if (!ctx.unlocked) return 'The safety locks hold the car. Pull the lock release first'; const w = this.wheelOff(); return w && ctx.lift < 1 / LIFT.locks + .03 ? `The ${CORNERS[w[0]].toLowerCase()} wheel is off, so the car stays on the lowest lock` : null;
+  }
+  wheelOff() { return ['0:wheel', '1:wheel', '2:wheel', '3:wheel'].find(i => !this.s.parts[i].on); }
   /** Rules of the hydraulic side. undefined = nothing special here. */
   brakeObstacle(p, s, P, tool) {
     const c = p.corner, cal = P[c + ':caliper'], open = i => !P[i].on || !P[i].tight;
@@ -130,6 +140,7 @@ export class State {
   /** What the tool in hand does to this part: {verb} or {error}. */
   plan(id, ctx, tool) {
     const p = BY[id], t = TYPES[p.type], s = this.s.parts[id], o = this.obstacle(id, ctx, tool); if (o) return { error: o + '.' };
+    if (p.region === 'lift') return { verb: p.type === 'locks' ? ctx.unlocked ? 'relock' : 'unlock' : p.type };
     if (p.type === 'resv' && s.on && FLUID_TOOLS.includes(tool)) { const B = this.s.brake; if (B.cap) return { error: 'Take the cap off the reservoir first.' }; if (tool === 'siphon') return B.level < .06 ? { error: 'The reservoir is already empty.' } : { verb: 'draw' }; if (B.level > .96) return { error: 'The reservoir is full.' }; return this.s.inv.some(q => q.type === 'bfluid') ? { verb: 'pour' } : { error: 'No brake fluid in your inventory. Buy a bottle under Parts.' }; }
     if (t.control && t.tool !== 'hand') return tool === t.tool ? { verb: p.type === 'piston' ? 'press' : 'bleed' } : { error: `This needs the ${TOOLS[t.tool].toLowerCase()}.` };
     if (p.type === 'rcap') return tool === 'hand' ? { verb: 'twist' } : { error: 'Use your hands for this.' };
@@ -171,9 +182,10 @@ export class State {
   buy(type) { const c = TYPES[type].price; if (this.s.money < c) return 'Not enough money.'; this.s.money -= c; const q = { type, cond: 100, uid: this.uid() }; if (type === 'caliper') q.ext = 0; if (ASSEMBLIES[type]) q.sub = this.subOf(type, 100); this.s.inv.push(q); return `Bought: ${TYPES[type].name.toLowerCase()}.`; }
   sell(i) { const q = this.s.inv.splice(i, 1)[0]; this.s.money += this.sellPrice(q); return 'Sold.'; }
   jobArea() { const p = BY[this.s.job.part]; return p.region === null ? 'engine bay' : p.region === 'front' || p.corner < 2 && p.corner !== null ? 'front of the car' : 'rear of the car'; }
-  deliver() {
+  deliver(height = 0) {
     const bad = LIST.find(p => !p.station && !p.control && (!this.s.parts[p.id].on || !this.s.parts[p.id].tight)); if (bad) return { ok: false, text: `Not ready: ${this.label(bad.id).toLowerCase()} is ${this.s.parts[bad.id].on ? 'loose' : 'missing'}.`, part: bad.id };
     const soft = this.pedal(); if (soft) return { ok: false, text: `Not safe to drive: ${soft}.` };
+    if (height > .01) return { ok: false, text: 'Lower the car to the floor first, at the left lift post.' };
     const j = this.s.job, type = BY[j.part].type, B = this.s.brake, dirty = j.kind === 'fluid' && Math.max(B.res, ...B.old) > 35; if (dirty || [j.part, ...(j.also || [])].some(i => this.s.parts[i].cond < 60 && !(j.kind && type === 'resv'))) { this.s.rep = Math.max(0, this.s.rep - 5); return { ok: false, text: 'Road test failed. The customer\'s symptom is still there. Reputation -5.' }; }
     const pay = Math.round([j.part, ...(j.also || [])].reduce((a, i) => a + TYPES[BY[i].type].price, 0) * 1.3) + (j.kind ? 60 : 0) + 160 + this.level * 25; this.s.money += pay; this.s.xp += 150; this.s.rep = Math.min(100, this.s.rep + 8); return { ok: true, pay, text: `Repair passed. Paid $${pay}, 150 XP earned.` };
   }

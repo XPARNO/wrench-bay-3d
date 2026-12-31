@@ -12,7 +12,8 @@ import { Player } from './player.js';
 import { State } from './state.js';
 import { UI } from './ui.js';
 import { audio, play } from './audio.js';
-import { PAINTS, TYPES, ASSEMBLIES, TOOLSETS } from './data.js';
+import { LiftMachine, UNIT } from './lift.js';
+import { PAINTS, TYPES, ASSEMBLIES, TOOLSETS, LIFT } from './data.js';
 
 const wrap = document.getElementById('wrap'), state = new State(), ui = new UI(state, onButton);
 let game;
@@ -40,15 +41,16 @@ async function start() {
   for (const h of [assets.hands.right, assets.hands.left]) h.updateMatrixWorld(true);
   const rig = new Rig({ scene, camera, tools, hands: assets.hands, corners: kit.corners, car: car.root }), picker = new Picker({ camera, el: renderer.domElement, state, parts, solids: [car.root, garage.root] });
 
-  const S = () => state.s; let sel = null, tool = 'hand', busy = null, lift = S().lift ? 1 : 0, liftTarget = lift, dirty = 3, contactDirty = 2, clockT = 0, frames = 0;
-  Object.assign(rig, { stations, parts, squeeze: S().comp ? 1 : 0 }); player.canGoUnder = () => lift === 1 && liftTarget === 1;
+  const S = () => state.s; let sel = null, tool = 'hand', busy = null, dirty = 3, contactDirty = 2, clockT = 0, frames = 0;
+  Object.assign(rig, { stations, parts, squeeze: S().comp ? 1 : 0 }); const machine = new LiftMachine(stations.lift, parts, garage.lift); machine.jump(+S().lift || 0);
+  machine.floor = () => !state.wheelOff(); machine.under = () => player.under(); player.canGoUnder = () => !machine.moving && machine.locks && machine.h > LIFT.walk - .01;
   const bases = Object.fromEntries(Object.values(ASSEMBLIES).map(a => [a.base, a])), seats = { arm: 'bushF', hub: 'bearing' };
   for (const [t, k] of Object.entries(seats)) { const p = parts[ASSEMBLIES[t].base], [m, q] = Rig.seat(TYPES[k]); p.mount = m.toArray(); p.rot = q; } parts['press:shaftb'].mount = [-.24, .02, 0];
   for (const k of [0, 1, 2, 3]) parts[k + ':line'].mount = [0, 0, 0];
   const settle = p => { p.object.position.set(...p.mount); if (TYPES[p.type].captive && !state.part(p.id).on) p.object.position.addScaledVector(new THREE.Vector3(...p.axis), -TYPES[p.type].travel); if (p.fastener) p.object.quaternion.copy(p.object.userData.rest); else if (p.rot) p.object.quaternion.copy(p.rot); else p.object.rotation.set(0, 0, 0); }; for (const p of Object.values(parts)) if (p.station || TYPES[p.type].captive) settle(p);
   let mount = false; // the selection is an empty mounting location, not a fitted part
-  const G = game = { THREE, state, scene, camera, renderer, car, parts, tools, player, pipe, garage, rig, picker, stations, corners: kit.corners, hoses: kit.hoses, hooksOn: c => kit.hooks[c].visible, tap, select, workId: (id, m) => work({ id, mount: m, point: parts[id].object.getWorldPosition(new THREE.Vector3()) }), onButton: null, toggle, setLift, get sel() { return sel; }, get mount() { return mount; }, get tool() { return tool; }, get busy() { return !!busy || rig.busy; }, get lift() { return lift; }, setTool, focusPart, refresh, speed: 1 };
-  const ctx = { get lift() { return lift === 1 && liftTarget ? 1 : lift === 0 && !liftTarget ? 0 : .5; }, open: n => car.hinged[n].t > .95 };
+  const G = game = { THREE, state, scene, camera, renderer, car, parts, tools, player, pipe, garage, rig, picker, stations, corners: kit.corners, hoses: kit.hoses, hooksOn: c => kit.hooks[c].visible, tap, select, workId: (id, m) => work({ id, mount: m, point: parts[id].object.getWorldPosition(new THREE.Vector3()) }), onButton: null, toggle, get sel() { return sel; }, get mount() { return mount; }, get tool() { return tool; }, get busy() { return !!busy || rig.busy; }, get lift() { return machine.h; }, machine, setTool, focusPart, refresh, speed: 1 };
+  const ctx = { get lift() { return machine.h; }, get cm() { return machine.cm; }, get moving() { return machine.moving; }, get unlocked() { return !machine.locks; }, get under() { return player.under(); }, open: n => car.hinged[n].t > .95 };
 
   function refresh() {
     const op = rig.op, opId = op && op.verb !== 'inspect' ? op.p.id : null;
@@ -61,32 +63,51 @@ async function start() {
     }
     dirty = 2; contactDirty = 1; hud();
   }
-  function hud() { ui.stats(); ui.tools(tool); ui.info(player.focus, sel, mount, ctx, tool); ui.choice(mount && !rig.op && !state.obstacle(sel, ctx) ? sel : null); ui.liftButton(liftTarget === 1, lift !== liftTarget); if (ui.view) ui.panel(); }
+  function hud() { ui.stats(); ui.tools(tool); ui.info(player.focus, sel, mount, ctx, tool); ui.choice(mount && !rig.op && !state.obstacle(sel, ctx) ? sel : null); if (ui.view) ui.panel(); }
   function setTool(t) { if (rig.busy) return; tool = t; rig.setTool(t); if (sel && mount && state.by[sel]?.fastener && (t === 'hand' || t === 'inspect')) sel = null; refresh(); }
   function select(id, empty = false) { if (id !== sel) state.pick = null; sel = id; mount = !!id && empty; panelSel = null; refresh(); }
   function focusPart(id, side) {
-    const c = parts[id].region; if (player.focus && player.focus.corner === c) return; const v = new THREE.Vector3(), narrow = camera.aspect < 1 ? .35 : 0, pan = new THREE.Vector3(), sill = () => .3 + lift * LIFT_HEIGHT, base = { corner: c, side: 0, flip: 1, pan, sill };
-    if (c === null) { side ??= sideOf(id); } if (c === null) player.focus = { ...base, bay: side, a: side < 0 ? -.05 : .1, p: side < 0 ? .95 : .8, d: (side < 0 ? .95 : 1.2) + narrow, near: .4, far: 2.1, lim: [-1.2, 1.2, .2, 1.4], target: () => v.set(side < 0 ? -.4 : .2, .8 + (side < 0 ? 0 : .04) + lift * LIFT_HEIGHT, side < 0 ? -1.32 : -1.42) };
-    else if (c === 'front' || c === 'rear') player.focus = { ...base, a: c === 'front' ? .15 : Math.PI - .15, p: -.85, d: .95 + narrow, near: .3, far: 1.35, lim: [-3.6, 3.6, -1.45, -.12], target: () => v.set(0, .24 + lift * LIFT_HEIGHT, c === 'front' ? -1.42 : 1.55) };
+    const c = parts[id].region; if (player.focus && player.focus.corner === c) return; const v = new THREE.Vector3(), narrow = camera.aspect < 1 ? .35 : 0, pan = new THREE.Vector3(), sill = () => .3 + machine.h * LIFT_HEIGHT, base = { corner: c, side: 0, flip: 1, pan, sill };
+    if (c === null) { side ??= sideOf(id); } if (c === null) player.focus = { ...base, bay: side, a: side < 0 ? -.05 : .1, p: side < 0 ? .95 : .8, d: (side < 0 ? .95 : 1.2) + narrow, near: .4, far: 2.1, lim: [-1.2, 1.2, .2, 1.4], target: () => v.set(side < 0 ? -.4 : .2, .8 + (side < 0 ? 0 : .04) + machine.h * LIFT_HEIGHT, side < 0 ? -1.32 : -1.42) };
+    else if (c === 'front' || c === 'rear') player.focus = { ...base, a: c === 'front' ? .15 : Math.PI - .15, p: -.85, d: .95 + narrow, near: .3, far: 1.35, lim: [-3.6, 3.6, -1.45, -.12], target: () => v.set(0, .24 + machine.h * LIFT_HEIGHT, c === 'front' ? -1.42 : 1.55) };
+    else if (c === 'lift') { player.focus = { ...base, yaw: -Math.PI / 2, a: 0, p: .1, d: .95 + narrow, near: .5, far: 1.35, lim: [-.85, .85, -.4, .8], target: () => v.set(UNIT[0], UNIT[1] + .14, UNIT[2]) }; before = tool; if (tool !== 'hand') setTool('hand'); }
     else if (stations[c]) player.focus = { ...base, yaw: Math.PI, a: .12, p: .2, d: .82 + narrow, near: .35, far: 1.7, lim: [-1.1, 1.1, -.3, 1.2], target: () => stations[c].group.getWorldPosition(v).add(new THREE.Vector3(0, c === 'comp' ? .25 : .12, 0)) };
     else player.focus = { ...base, side: c % 2 ? 1 : -1, a: c < 2 ? -.12 : .12, p: .1, d: 1 + narrow, near: .3, far: 1.7, flip: c % 2 ? 1 : -1, lim: [-2.75, 2.75, -1.25, 1.1], target: () => kit.corners[c].getWorldPosition(v).add(new THREE.Vector3(c % 2 ? -.05 : .05, .055, 0)) };
     player.look.copy(camera.position).add(new THREE.Vector3(0, 0, -2).applyQuaternion(camera.quaternion)); ui.view = null; ui.panel();
   }
   const sideOf = id => { const p = parts[id], x = p.anchor ? p.anchor.x : p.object.getWorldPosition(new THREE.Vector3()).x; return x < -.05 ? -1 : 1; };
-  function back() { if (!player.focus || rig.busy) return; player.leave(); select(null); }
+  let before = null; // the tool that was in hand before stepping up to a machine
+  function back() {
+    if (rig.letGo() || !player.focus || rig.busy) return; const at = player.focus.corner; player.leave();
+    if (at === 'lift') { machine.engage(); if (before && before !== 'hand') setTool(before); before = null; } select(null); // nobody at the controls: the locks spring back
+  }
   function toggle(name) { const h = car.hinged[name]; if (busy || rig.busy) return; h.target = h.target ? 0 : 1; play('latch'); ui.say(`${h.target ? 'Opened' : 'Closed'} the ${h.label}.`); if (name === 'hood' && !h.target && player.focus?.corner === null) back(); }
-  function setLift(up) { if (busy || rig.busy || lift !== liftTarget) return; if (!up && !player.focus && player.under()) return ui.say('Step out from under the car first.', 'bad'); if (!up && player.focus && player.under()) player.pos.set(-2.6, 1.64, -2.2); if (up && car.hinged.hood.target) toggle('hood'); liftTarget = up ? 1 : 0; S().lift = liftTarget; if (player.focus?.corner === null) back(); else select(null); play('lift'); state.save(); hud(); }
+  /** Machines are worked at the machine: close enough, on the right side, and only when nothing else is going on. */
+  const atPost = () => Math.hypot(player.pos.x - UNIT[0], player.pos.z - UNIT[2]) < 1.75 && player.pos.x < UNIT[0] + .1;
+  function stepUp() {
+    if (player.focus) { ui.say('The lift controls are out of reach. Step back and walk to the left post.', 'bad'); return false; }
+    if (!atPost()) { ui.say(Math.hypot(player.pos.x - UNIT[0], player.pos.z - UNIT[2]) < 2.4 ? 'Go to the outer side of the post to reach the lift controls.' : 'Walk up to the control box on the left lift post.'); return false; } focusPart('lift:raise'); return true;
+  }
+  /** A hand is on a lift control: the machine takes over until the player lets go. */
+  function operate(p, verb) {
+    rig.start(p, verb, 'hand', () => { select(null); if (verb === 'unlock') ui.say('Locks released. Now push the lowering lever down.'); }, null, { machine });
+    if (verb === 'raise' || verb === 'lower') ui.say(verb === 'raise' ? 'Going up. Tap anywhere to let go.' : 'Coming down. Tap anywhere to let go.'); refresh();
+  }
+  machine.onlock = () => { dirty = Math.max(dirty, 1); hud(); }; machine.onstop = () => { rig.letGo(); hud(); };
+  machine.onrest = () => { S().lift = +machine.h.toFixed(4); state.save(); const w = state.wheelOff(); ui.say(machine.y <= 0 ? 'The car is on the floor.' : `Resting on lock ${machine.level} of ${LIFT.locks}, ${machine.cm} cm up.` + (machine.level === 1 && w ? ` It stays here while the ${state.label(w).toLowerCase()} is off.` : ''), 'good'); refresh(); };
 
   let panelSel = null; const inLift = o => { for (; o; o = o.parent) if (o === garage.lift) return true; return false; };
   /** Every touch on the 3D view ends up here. First tap selects, a second tap on the same thing works on it. */
   function tap(x, y) {
-    if (busy || rig.busy) return; const f = player.focus, region = f ? f.corner : undefined, hit = picker.pick(x, y, region, sel, tool);
+    if (rig.letGo() || busy || rig.busy) return; const f = player.focus, region = f ? f.corner : undefined, hit = picker.pick(x, y, region, sel, tool);
+    if (hit.id && parts[hit.id].region === 'lift' && f?.corner !== 'lift' && !stepUp()) return select(null);
     if (hit.id && (f || hit.point.distanceTo(camera.position) < 6.5)) { if (hit.id === sel && hit.mount === mount) return work(hit); if (!f || parts[hit.id].region !== f.corner) focusPart(hit.id); play('select'); return select(hit.id, hit.mount); }
-    const h = hit.front; if (f || !h || h.distance > 6.5) { if (sel) picker.intent = 'strip'; return select(null); }
+    const h = hit.front; if (!f && h && h.distance < 6.5 && (picker.machineOf(h.object) === 'lift' || inLift(h.object))) { select(null); if (stepUp()) { play('select'); hud(); } return; }
+    if (f || !h || h.distance > 6.5) { if (sel) picker.intent = 'strip'; return select(null); }
     let o = h.object, panel = null; while (o && o !== car.root) { if (o.userData.panel && o.userData.panel !== 'body') panel = o.userData.panel; o = o.parent; }
-    if (!o) { const at = picker.stationOf(h.object); if (at) { focusPart(at === 'comp' ? 'comp:crank' : 'press:armb'); return select(null); } if (!inLift(h.object)) return select(null); if (panelSel === garage.lift) { panelSel = null; return setLift(!liftTarget); } select(null); panelSel = garage.lift; play('select'); return; }
+    if (!o) { const at = picker.stationOf(h.object); if (at) { focusPart(at === 'comp' ? 'comp:crank' : 'press:armb'); return select(null); } return select(null); }
     if (panel) { const g = car.hinged[panel].group; if (panelSel === g) { panelSel = null; return toggle(panel); } select(null); panelSel = g; play('select'); return; }
-    select(null); const l = car.root.worldToLocal(h.point.clone()); if (ctx.open('hood') && Math.abs(l.x) < .72 && l.z < -.95 && l.z > -2.05) { focusPart('bay:battery', l.x < 0 ? -1 : 1); return hud(); }
+    select(null); const l = car.root.worldToLocal(h.point.clone()); if (ctx.open('hood') && Math.abs(l.x) < .72 && l.z < -.95 && l.z > -2.05) { if (machine.h - .01 > LIFT.bay) return ui.say('Lower the lift first, at the left post.', 'bad'); focusPart('bay:battery', l.x < 0 ? -1 : 1); return hud(); }
     const near = kit.corners.map((c, i) => [Math.hypot(c.position.y - l.y, c.position.z - l.z) + (Math.sign(c.position.x) === Math.sign(l.x) ? 0 : 9), i]).sort((a, b) => a[0] - b[0])[0]; if (near[0] < .62) { focusPart(near[1] + ':wheel'); hud(); }
   }
   // springs, jaws and hanging arms follow the state of the job
@@ -102,7 +123,7 @@ async function start() {
   const bayFixed = car.root.getObjectByName('bay');
   function thin() {
     // nothing under a closed hood can be seen while the car is down, nor the far wheel's small parts from outside this one
-    const f = player.focus, H = car.hinged.hood, shut = !H.t && !H.target && lift === 0, outside = f && typeof f.corner === 'number' && Math.abs(f.a) < 1.15 && f.p > -.45 ? f.corner ^ 1 : -1; bayFixed.visible = !shut;
+    const f = player.focus, H = car.hinged.hood, shut = !H.t && !H.target && machine.y === 0, outside = f && typeof f.corner === 'number' && Math.abs(f.a) < 1.15 && f.p > -.45 ? f.corner ^ 1 : -1; bayFixed.visible = !shut;
     for (const d of detail) { if (d.p.anchor) car.root.localToWorld(at.copy(d.p.anchor)); else d.p.object.getWorldPosition(at); const big = !d.p.fastener && typeof d.p.region === 'string' && !d.p.station; const near = d.p.region === null && !d.p.fastener && shut || d.p.corner === outside && !d.p.car || f && f.corner === null && inner.includes(d.p.type) || d.p.type === 'piston' && state.part(d.p.child).on ? false : f && f.corner === d.p.region || bulky.includes(d.p.type) || at.distanceTo(camera.position) < d.r + (d.p.type === 'nut' ? 1.6 : 0) + (big || d.p.car ? 1.2 : 0); if (near !== d.near) { d.near = near; for (const m of d.l) m.layers.mask = near ? 1 : 0; } } }
   /** What the animations need to know about the hydraulics. */
   function brakeInfo(p, verb) { const B = S().brake, c = p.corner, q = S().inv.find(i => i.type === 'bfluid'); return { ext: c != null ? state.part(c + ':caliper').ext : 0, air: B.air[c], last: B.air[c] <= .5, age: verb === 'bleed' ? B.old[c] : B.res, from: B.level, cap: B.cap, to: verb === 'draw' ? .04 : Math.min(1, B.level + (q ? q.cond / 100 * 1.6 : 0)) }; }
@@ -125,8 +146,8 @@ async function start() {
   /** Work on the selected component with whatever is in hand. */
   function work(hit) {
     const id = hit.id, p = parts[id], t = TYPES[p.type], s = state.part(id);
-    if (tool === 'inspect') { if (!s.on && !s.hung) return ui.say('Nothing is mounted here.'); rig.start(p, 'inspect', tool, () => { s.seen = true; state.save(); select(null); ui.say(state.report(id), s.cond < 40 ? 'bad' : ''); }, hit.point); return refresh(); }
-    const pl = state.plan(id, ctx, tool); if (pl.error) { play('no'); return ui.say(pl.error, 'bad'); }
+    if (tool === 'inspect' && p.region !== 'lift') { if (!s.on && !s.hung) return ui.say('Nothing is mounted here.'); rig.start(p, 'inspect', tool, () => { s.seen = true; state.save(); select(null); ui.say(state.report(id), s.cond < 40 ? 'bad' : ''); }, hit.point); return refresh(); }
+    const pl = state.plan(id, ctx, tool); if (pl.error) { play('no'); return ui.say(pl.error, 'bad'); } if (p.region === 'lift') return operate(p, pl.verb);
     player.job = p.fastener || CLOSE.includes(pl.verb) ? workView(p, pl.verb) : null; rig.reachOver = p.region === null;
     rig.start(p, pl.verb, tool, () => { player.job = null; const text = state.commit(id, pl.verb); if (p.type === 'spring') follow(0); settle(p); if (/^pad|caliper/.test(p.type) && p.corner != null && pl.verb === 'remove') p.object.rotation.set(0, 0, 0); picker.intent = pl.verb === 'remove' ? 'strip' : 'fit'; state.save(); select(null); ui.say(text); }, hit.point, brakeInfo(p, pl.verb)); refresh();
   }
@@ -138,38 +159,38 @@ async function start() {
   function autotune(dt) { if (!auto.on || document.hidden) return; if ((auto.wait -= dt) > 0) return; auto.t += dt; auto.n++; if (auto.t < 2) return; const fps = auto.n / auto.t; auto.t = auto.n = 0; const down = { high: 'medium', medium: 'low' }[pipe.name]; if (fps < 27 && down) { quality(down); auto.wait = 2; if (ui.view) ui.panel(); } }
 
   function paintCar() { car.paint.color.set(PAINTS[S().paint % PAINTS.length][1]); const light = [3, 5].includes(S().paint % PAINTS.length); car.paint.metalness = light ? .3 : .5; }
-  function poseCar() { car.root.position.y = garage.lift.position.y = lift * LIFT_HEIGHT; for (const h of Object.values(car.hinged)) h.group.rotation[h.axis] = h.angle * h.t * h.t * (3 - 2 * h.t); }
+  function poseCar() { car.root.position.y = machine.h * LIFT_HEIGHT; for (const h of Object.values(car.hinged)) h.group.rotation[h.axis] = h.angle * h.t * h.t * (3 - 2 * h.t); }
   async function deliver() {
-    if (rig.busy) return; const r = state.deliver(); if (!r.ok) { play('no'); state.save(); refresh(); if (r.part) { ui.say(r.text, 'bad'); } else ui.say(r.text, 'bad'); return; }
+    if (rig.busy) return; const r = state.deliver(machine.h); if (!r.ok) { play('no'); state.save(); refresh(); if (r.part) { ui.say(r.text, 'bad'); } else ui.say(r.text, 'bad'); return; }
     busy = true; ui.view = null; ui.panel(); play('engine'); ui.say(r.text, 'good'); state.nextCar(); for (const p of Object.values(parts)) if (p.type === 'caliper' || TYPES[p.type].captive) settle(p); state.save(); ui.fade(true); await wait(900);
-    player.leave(); select(null); for (const h of Object.values(car.hinged)) h.t = h.target = 0; lift = liftTarget = 0; poseCar(); paintCar(); busy = null; sel = null; refresh(); play('cash'); await wait(500); ui.fade(false); ui.say(`${r.text} The next car is in.`, 'good');
+    player.leave(); select(null); for (const h of Object.values(car.hinged)) h.t = h.target = 0; machine.jump(0); poseCar(); paintCar(); busy = null; sel = null; refresh(); play('cash'); await wait(500); ui.fade(false); ui.say(`${r.text} The next car is in.`, 'good');
   }
   G.onButton = (a, i) => {
-    if (a === 'tool') return setTool(i); if (a === 'tools') { ui.set = 1 - ui.set; return hud(); } if (a === 'choose') { if (rig.busy) return; state.pick = +i; const q = S().inv.find(v => v.uid === +i), b = q && parts[sel]?.station && !parts[sel].holder && state.baseFor(q.type); if (b && b !== sel && parts[b].region === parts[sel].region) sel = b; play('select'); return refresh(); } if (a === 'back') return back(); if (a === 'lift') return setLift(!liftTarget); if (a === 'info') S().info = !S().info;
+    if (a === 'tool') return setTool(i); if (a === 'tools') { ui.set = 1 - ui.set; return hud(); } if (a === 'choose') { if (rig.busy) return; state.pick = +i; const q = S().inv.find(v => v.uid === +i), b = q && parts[sel]?.station && !parts[sel].holder && state.baseFor(q.type); if (b && b !== sel && parts[b].region === parts[sel].region) sel = b; play('select'); return refresh(); } if (a === 'back') return back(); if (a === 'info') S().info = !S().info;
     if (a === 'sound') { S().muted = audio.muted = !S().muted; } if (a === 'gfx') { const o = ['auto', 'high', 'medium', 'low'], n = o[(o.indexOf(S().gfx) + 1) % 4]; S().gfx = n; auto.on = n === 'auto'; auto.wait = 1.5; quality(auto.on ? 'high' : n); }
     if (a === 'full') { try { document.fullscreenElement ? document.exitFullscreen() : (wrap.requestFullscreen || wrap.webkitRequestFullscreen).call(wrap)?.then?.(() => screen.orientation?.lock?.('landscape').catch(() => { }), () => ui.say('Full screen is not available in this browser.')); } catch { ui.say('Full screen is not available in this browser.'); } }
     if (busy || rig.busy) return ui.panel(); if (a === 'buy') { const t = state.buy(i); if (t[0] === 'B') picker.intent = 'strip'; ui.say(t); play(t[0] === 'B' ? 'cash' : 'no'); } if (a === 'sell') { ui.say(state.sell(+i)); play('cash'); } if (a === 'deliver') return deliver();
-    if (a === 'reset') { if (!ui.armed) { ui.armed = true; return ui.panel(); } ui.armed = false; const keep = { muted: S().muted, gfx: S().gfx, info: S().info }; state.fresh(); rig.squeeze = 0; for (const p of Object.values(parts)) settle(p); Object.assign(S(), keep); player.leave(); lift = liftTarget = 0; sel = null; for (const h of Object.values(car.hinged)) h.target = 0; poseCar(); paintCar(); ui.say('New career started.'); }
+    if (a === 'reset') { if (!ui.armed) { ui.armed = true; return ui.panel(); } ui.armed = false; const keep = { muted: S().muted, gfx: S().gfx, info: S().info }; state.fresh(); rig.squeeze = 0; for (const p of Object.values(parts)) settle(p); Object.assign(S(), keep); player.leave(); machine.jump(0); sel = null; for (const h of Object.values(car.hinged)) h.target = 0; poseCar(); paintCar(); ui.say('New career started.'); }
     state.save(); refresh();
   };
-  addEventListener('keydown', e => { if (e.repeat) return; const k = { Digit1: 'hand', Digit2: 'impact', Digit3: 'ratchet', Digit4: 'torque', Digit5: 'inspect', Digit6: 'flare', Digit7: 'piston', Digit8: 'bleed', Digit9: 'fluid', Digit0: 'siphon' }[e.code]; if (k) { ui.set = TOOLSETS[0].includes(k) ? 0 : 1; setTool(k); } if (e.code === 'KeyL') setLift(!liftTarget); if (e.code === 'Escape') back(); });
+  addEventListener('keydown', e => { if (e.repeat) return; const k = { Digit1: 'hand', Digit2: 'impact', Digit3: 'ratchet', Digit4: 'torque', Digit5: 'inspect', Digit6: 'flare', Digit7: 'piston', Digit8: 'bleed', Digit9: 'fluid', Digit0: 'siphon' }[e.code]; if (k) { ui.set = TOOLSETS[0].includes(k) ? 0 : 1; setTool(k); } if (e.code === 'Escape') back(); });
 
   let ticks = 0; function tick(dt) {
-    let moving = false; if (lift !== liftTarget) { const d = dt / 2.1; lift = liftTarget > lift ? Math.min(1, lift + d) : Math.max(0, lift - d); moving = true; if (lift === liftTarget) refresh(); }
+    let moving = machine.moving; machine.update(dt); if (moving && sel && parts[sel].region === 'lift' && ticks % 8 === 0) hud();
     for (const h of Object.values(car.hinged)) if (h.t !== h.target) { h.t = h.target > h.t ? Math.min(1, h.t + dt / .7) : Math.max(0, h.t - dt / .7); moving = true; if (h.t === h.target) refresh(); }
     if (moving) { poseCar(); dirty = Math.max(dirty, 1); contactDirty = 1; } if (rig.busy && !rig.op?.p.fastener) dirty = Math.max(dirty, 1);
     player.lean = rig.lean; player.update(dt);
-    const under = Math.max(0, Math.min(1, (1.05 - Math.abs(camera.position.x)) * 4)) * (lift > .5 && Math.abs(camera.position.z) < 2.4 && camera.position.y < 1.6 ? 1 : 0); const bay = player.focus && player.focus.corner === null ? 2.6 : 0; headlamp.intensity += (Math.max(under * 4.5, bay) - headlamp.intensity) * Math.min(1, dt * 5); rig.bob = player.bob; rig.step(dt); follow(dt); if (++ticks % 12 === 0) thin();
+    const under = Math.max(0, Math.min(1, (1.05 - Math.abs(camera.position.x)) * 4)) * (machine.h > .4 && Math.abs(camera.position.z) < 2.4 && camera.position.y < 1.6 ? 1 : 0); const bay = player.focus && player.focus.corner === null ? 2.6 : 0; headlamp.intensity += (Math.max(under * 4.5, bay) - headlamp.intensity) * Math.min(1, dt * 5); rig.bob = player.bob; rig.step(dt); follow(dt); if (++ticks % 12 === 0) thin();
     if (rig.shake) { const a = rig.shake, t = clockT * 60; camera.rotateX(Math.sin(t * 1.9) * .0016 * a); camera.rotateZ(Math.sin(t * 1.3 + 1) * .0018 * a); camera.rotateY(Math.sin(t * 1.1 + 2) * .0011 * a); }
   }
   function draw() {
-    frames++; if (dirty > 0 && (rig.busy ? frames % 5 === 0 : frames % 2 === 0 || lift === liftTarget)) { renderer.shadowMap.needsUpdate = true; dirty--; } if (contactDirty && (frames % 3 === 0 || lift === liftTarget)) { contact.update([rig.group, garage.floor, garage.marks]); contactDirty = 0; } pipe.render(scene, camera);
+    frames++; if (dirty > 0 && (rig.busy ? frames % 5 === 0 : frames % 2 === 0 || !machine.moving)) { renderer.shadowMap.needsUpdate = true; dirty--; } if (contactDirty && (frames % 3 === 0 || !machine.moving)) { contact.update([rig.group, garage.floor, garage.marks]); contactDirty = 0; } pipe.render(scene, camera);
     const o = panelSel || (sel && parts[sel].object); if (o && o.visible && !rig.active) pipe.outline(scene, camera, o, mount ? 0x6cc4ff : 0xffb02e);
   }
-  Object.assign(G, { tick, draw, thin, quality, contact, setPaint: i => { S().paint = i; paintCar(); }, hinge: (n, t) => { car.hinged[n].t = car.hinged[n].target = t; poseCar(); refresh(); }, jumpLift: v => { lift = liftTarget = v; S().lift = v; poseCar(); refresh(); } });
+  Object.assign(G, { tick, draw, thin, quality, contact, setPaint: i => { S().paint = i; paintCar(); }, hinge: (n, t) => { car.hinged[n].t = car.hinged[n].target = t; poseCar(); refresh(); }, jumpLift: v => { machine.jump(v); S().lift = machine.h; poseCar(); refresh(); } });
 
   audio.muted = S().muted; paintCar(); poseCar(); quality(auto.on ? 'high' : S().gfx); refresh(); void mobile; state.save();
-  player.update(0); rig.step(0); follow(1); thin(); draw(); ui.progress(1, 'Ready'); await frame(); draw(); ui.ready(); ui.say('A customer is waiting. Open Order, then raise the lift and walk up to a wheel.');
+  player.update(0); rig.step(0); follow(1); thin(); draw(); ui.progress(1, 'Ready'); await frame(); draw(); ui.ready(); ui.say('A customer is waiting. Open Order, then walk to the control box on the left lift post to raise the car.');
   let last = performance.now(); if (!self.__manual) renderer.setAnimationLoop(now => { const raw = (now - last) / 1000; last = now; const dt = Math.min(raw, .1) * G.speed; clockT += dt; tick(dt); draw(); autotune(raw); });
   self.__game = G;
 }

@@ -5,7 +5,7 @@ ok = Report()
 with sync_playwright() as p:
     b, g = boot(p, W, H); m = Mechanic(g, ok); do, st, js, work, step = m.do, m.st, m.js, m.work, m.step
     js("()=>{const G=__game,s=G.state.s;for(const k in s.parts){const q=s.parts[k];q.cond=90;for(const i in q.sub||{})q.sub[i]=90}for(const k of['0:padI','0:padO'])s.parts[k].cond=15;s.parts['0:rotor'].cond=25;G.state.seatPistons(s.parts);s.brake={level:.8,res:88,old:[90,90,90,90],air:[0,0,0,0],cap:true};s.inv=[];s.money=5000;s.job={part:'0:padI',also:['0:rotor'],text:'Grinding'};G.jumpLift(1);G.refresh()}")
-    ok('266 components, 149 fasteners', st('G.state.list.length') == 266 and st('G.state.list.filter(p=>p.fastener).length') == 149)
+    ok('269 components, 149 fasteners', st('G.state.list.length') == 269 and st('G.state.list.filter(p=>p.fastener).length') == 149)
     ok('no repair action buttons', g.locator('#action,#work,[data-act=work]').count() == 0 and not any(w in g.inner_text('#hud') for w in ('Remove', 'Install', 'Loosen', 'Tighten')))
     for i in range(4): do(f'0:nut{i}', 'remove')
     do('0:wheel', 'remove'); shot(g, 'b01_worn')
@@ -45,7 +45,7 @@ with sync_playwright() as p:
     do('0:wheel', 'install')
     for i in range(4): do(f'0:nut{i}', 'install'); do(f'0:nut{i}', 'tighten')
     ok('pedal firm', js("()=>__game.state.pedal()") is None, js("()=>__game.state.pedal()")); saved = st('JSON.stringify(s)'); js("()=>__game.state.save()"); g.reload(); poll(g); ok('a reload keeps everything', js("()=>JSON.stringify(__game.state.s)") == saved, js("o=>{const a=JSON.parse(o),b=__game.state.s,d=[];const w=(x,y,p)=>{for(const k of new Set([...Object.keys(x||{}),...Object.keys(y||{})])){const u=x?.[k],v=y?.[k];if(u&&typeof u=='object')w(u,v,p+'.'+k);else if(u!==v)d.push([p+'.'+k,u,v])}};w(a,b,'');return d}", saved))
-    m = Mechanic(g, ok); money = m.st('s.money'); g.tap('[data-v=order]'); g.tap('[data-act=deliver]'); time.sleep(2.5); ok('the car is delivered and paid', m.st('s.money') > money + 300, m.msg())
+    m = Mechanic(g, ok); money = m.st('s.money'); g.tap('[data-v=order]'); g.tap('[data-act=deliver]'); ok('a car in the air is not handed over', 'Lower the car' in m.msg() and m.st('s.money') == money, m.msg()); g.tap('[data-v=order]'); m.js('()=>{__game.player.leave();__game.jumpLift(0)}'); g.tap('[data-v=order]'); g.tap('[data-act=deliver]'); time.sleep(2.5); ok('the car is delivered and paid', m.st('s.money') > money + 300, m.msg())
     # a caliper that hangs stays hung after a reload
     js("()=>{const s=__game.state.s;for(const i of['0:nut0','0:nut1','0:nut2','0:nut3','0:wheel','0:cbolt0','0:cbolt1'])s.parts[i].on=false;Object.assign(s.parts['0:caliper'],{on:false,hung:true});__game.state.save()}"); g.reload(); poll(g); ok('a hanging caliper is still hanging after a reload', js("()=>{const G=__game;return G.parts['0:caliper'].object.visible&&G.parts['0:caliper'].object.position.z>.1&&G.hooksOn(0)}"))
     ok('no script or graphics errors', not g.errs, g.errs[:4]); print('hard to find:', m.slow); b.close()

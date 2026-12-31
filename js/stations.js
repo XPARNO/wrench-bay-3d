@@ -1,6 +1,7 @@
 // Workshop stations that take assemblies apart: spring compressor and bench press. Origin = where the work sits.
 import * as THREE from 'three';
 import { Kit, std, PI } from './kit.js';
+import { buildLift } from './lift.js';
 
 export function buildStations(garage) {
   const M = { steel: std(0x9aa0a4, .92, .3), dark: std(0x1b1e21, .5, .5), red: std(0x9c1410, .25, .36), blue: std(0x1f4f86, .3, .4), chrome: std(0xd8dbdd, 1, .14), black: std(0x101112, 0, .8), yellow: std(0xe0a800, .1, .5) }, out = {};
@@ -19,6 +20,6 @@ export function buildStations(garage) {
     k.build(g); const r = new Kit(); r.rbox(.03, .34, .03, .004, M.steel, 0, .17, 0).cyl(.02, .03, M.chrome, 0, .012, 0, 'y', 22); for (let i = 0; i < 22; i++) r.box(.026, .005, .004, M.dark, 0, .04 + i * .0135, .016); s.ram = r.build(); s.ram.position.y = .24; g.add(s.ram);
     const l = new Kit(); l.cyl(.02, .04, M.dark, .02, 0, 0, 'x', 20).cyl(.008, .34, M.chrome, .02, .17, 0, 'y', 14).add(new THREE.SphereGeometry(.02, 18, 14), M.black, .02, .345, 0); s.lever = l.build(); s.lever.position.set(.07, .5, -.02); s.lever.rotation.x = .35; g.add(s.lever);
   }
-  for (const s of Object.values(out)) s.group.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); return out;
+  for (const s of Object.values(out)) s.group.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; }); out.lift = buildLift(garage); return out;
 }
 export const crankModel = (k, M) => k.cyl(.013, .06, M.steel, -.0, 0, -.045, 'z', 16).rbox(.17, .018, .012, .004, M.cast, 0, 0, 0).cyl(.009, .07, M.dark, .078, 0, .038, 'z', 16).cyl(.018, .016, M.cast, 0, 0, -.004, 'z', 20);

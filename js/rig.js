@@ -40,7 +40,7 @@ export class Rig {
 
   /** verb: remove | install | tighten | inspect. done(text) runs when hands are back. */
   start(p, verb, tool, done, point, info = {}) {
-    const brake = { hang: 'hangOp', unhang: 'hangOp', press: 'pistonOp', bleed: 'bleedOp', pour: 'pourOp', draw: 'drawOp', twist: 'capOp' }[verb]; if (brake) { this.op = this[brake](p, verb, info); Object.assign(this.op, { p, verb, clock: 0, done, fired: 0 }); this.op.cues.sort((a, b) => a[0] - b[0]); return this.step(0); }
+    const brake = { hang: 'hangOp', unhang: 'hangOp', press: 'pistonOp', bleed: 'bleedOp', pour: 'pourOp', draw: 'drawOp', twist: 'capOp', raise: 'liftOp', lower: 'liftOp', unlock: 'lockOp', relock: 'lockOp' }[verb]; if (brake) { this.op = this[brake](p, verb, info); Object.assign(this.op, { p, verb, clock: 0, done, fired: 0 }); this.op.cues.sort((a, b) => a[0] - b[0]); return this.step(0); }
     const t = TYPES[p.type]; if (verb === 'inspect') this.op = this.inspectOp(p, point); else if (verb === 'operate') this.op = this.crankOp(p); else if (t.press) this.op = this.pressOp(p, t, verb); else this.op = t.fastener ? this.toolOp(p, t, verb, tool) : this.handOp(p, verb); Object.assign(this.op, { p, verb, clock: 0, done, fired: 0 }); this.op.cues.sort((a, b) => a[0] - b[0]); this.step(0);
   }
 
@@ -114,6 +114,27 @@ export class Rig {
     const o = p.object, host = o.parent, R = .45, W = 1.05, H = .35, open = info.cap; return { dur: R + W + H, reach: R, cues: [[R, 'grab'], [R + .2, 'click'], [R + .45, 'click'], [R + W, 'tick']], step: c => { host.updateWorldMatrix(true, false); const k = clamp((c - R) / W); capPose(o, open ? k : 1 - k); const w = c < R ? ease(c / R) : 1 - ease((c - R - W) / H), at = o.localToWorld(V(0, .012, 0)), f = V(.74, -.62, .26).transformDirection(host.matrixWorld), b = V(.6, .76, Math.sin(k * 9) * .4).transformDirection(host.matrixWorld); this.hand('r', at.addScaledVector(f, -.15).addScaledVector(b, .02), handBasis(f, b), w, c > R * .8 && c < R + W ? 'pinch' : 'relaxed', 1); this.rest('l'); this.shake = 0; this.lean = w * .6; this.active = c > R; } };
   }
 
+  /** A hand on a machine control: it stays there, and the machine runs, until letGo(). */
+  liftOp(p, verb, info) {
+    const m = info.machine, R = .45, P = .16, H = .45, up = verb === 'raise', o = p.object, host = o.parent; let on = false; const op = {
+      hold: true, holdAt: R + P, release: () => m.release(), dur: R + P * 2 + H, reach: R, cues: [[R, 'grab']], step: c => {
+        host.updateWorldMatrix(true, false); const w = c < R ? ease(c / R) : 1 - ease((c - R - P * 2) / H), k = ease((c - R) / P) * (1 - ease((c - R - P) / P)), d = (x, y, z) => V(x, y, z).transformDirection(host.matrixWorld); if (c >= R + P && !on) { on = true; if (up) m.raise(); else m.lower(); }
+        if (up) { m.press = k; const f = d(-.16, .16, -1); this.hand('r', m.button.getWorldPosition(V()).addScaledVector(d(0, 0, 1), .021).addScaledVector(f, -.182).addScaledVector(d(1, 0, 0), .0225).addScaledVector(d(0, 1, 0), .0155).addScaledVector(d(0, 0, 1), -.013), handBasis(f, d(.35, 1, .1)), w, 'point', 1); }
+        else { m.push = k; const at = m.lever.localToWorld(V(.137, .016, 0)), f = d(-.3, -.12, -1); this.hand('r', at.addScaledVector(f, -.09).addScaledVector(d(0, 1, 0), .016), handBasis(f, d(.15, 1, -.1)), w, c > R * .8 && c < R + P * 1.5 ? 'grip' : 'relaxed', 1); }
+        this.rest('l'); this.shake = op.hold && on ? up ? .32 : .14 : 0; this.lean = 0; this.active = c > R;
+      } }; return op;
+  }
+  letGo() { const o = this.op; if (!o?.hold || o.clock < o.holdAt) return false; o.hold = false; o.release(); return true; }
+  /** Left hand on the lock release. To free the pawls the right hand gives the motor a short push. */
+  lockOp(p, verb, info) {
+    const m = info.machine, free = verb === 'unlock', R = .5, W = free ? 1.05 : .4, H = .4; let a = false, b = false; return { dur: R + W + H, reach: R, cues: [[R, 'grab']], step: c => {
+      const host = p.object.parent; host.updateWorldMatrix(true, false); const w = c < R ? ease(c / R) : 1 - ease((c - R - W) / H), d = (x, y, z) => V(x, y, z).transformDirection(host.matrixWorld), k = clamp((c - R) / W); m.held = c < R + W; if (free) { m.pull = ease((k - .45) / .4); m.press = k > 0 && k < .55 ? ease(k / .1) * (1 - ease((k - .45) / .1)) : 0; } else m.pull = 1 - ease(k / .8);
+      if (c >= R + .06 && !a) { a = true; if (free) m.unlock(); } if (!free && k > .6 && !b) { b = true; m.engage(); }
+      const f = d(.25, .05, -1); this.hand('l', m.handle.localToWorld(V(0, .15, .006)).addScaledVector(f, -.088).addScaledVector(d(0, 1, 0), .02), handBasis(f, d(-.1, 1, .15)), w, c > R * .85 && c < R + W ? 'grip' : 'relaxed', -1);
+      if (free) { const g = d(-.16, .16, -1); this.hand('r', m.button.getWorldPosition(V()).addScaledVector(d(0, 0, 1), .021).addScaledVector(g, -.182).addScaledVector(d(1, 0, 0), .0225).addScaledVector(d(0, 1, 0), .0155).addScaledVector(d(0, 0, 1), -.013), handBasis(g, d(.35, 1, .1)), w, 'point', 1); } else this.rest('r'); this.shake = m.moving ? .25 : 0; this.lean = 0; this.active = c > R;
+    }, finish: () => { m.held = false; m.press = 0; } };
+  }
+
   /** Three turns of the compressor crank; the jaws follow in main.js through this.squeeze. */
   crankOp(p) {
     const R = .45, W = 2.1, H = .4, from = this.squeeze, to = from > .5 ? 0 : 1, o = p.object, cues = [[R, 'grab']]; for (let i = 0; i < 12; i++) cues.push([R + W * (i + .5) / 12, i % 4 ? 'click' : 'creak']);
@@ -151,7 +172,7 @@ export class Rig {
     this.t += dt; this.cam.updateMatrixWorld(); this.camQ = this.cam.getWorldQuaternion(new THREE.Quaternion());
     if (this.next && !this.op) { this.swap = Math.max(0, this.swap - dt / .13); if (this.swap === 0) { this.tool = this.next; this.next = null; } } else if (this.swap < 1) this.swap = Math.min(1, this.swap + dt / .17);
     for (const k in this.tools) this.tools[k].visible = false; const op = this.op;
-    if (op) { op.clock += dt; const c = Math.min(op.clock, op.dur); while (op.fired < op.cues.length && op.cues[op.fired][0] <= c) { const [, n, d] = op.cues[op.fired++]; play(n, d); this.heard?.push([n, +c.toFixed(3)]); } op.step(c); if (op.clock >= op.dur) { op.finish?.(); this.op = null; this.shake = this.lean = 0; this.active = false; op.done(); } }
+    if (op) { op.clock += dt; if (op.hold) op.clock = Math.min(op.clock, op.holdAt); const c = Math.min(op.clock, op.dur); while (op.fired < op.cues.length && op.cues[op.fired][0] <= c) { const [, n, d] = op.cues[op.fired++]; play(n, d); this.heard?.push([n, +c.toFixed(3)]); } op.step(c); if (op.clock >= op.dur) { op.finish?.(); this.op = null; this.shake = this.lean = 0; this.active = false; op.done(); } }
     if (!this.op) { if (HOLD[this.tool]) { const [p, q] = this.idleTool(this.tool); this.place(this.tool, p, q, 0); } else { this.rest('r'); this.rest('l'); } }
     const k = 1 - Math.exp(-dt * 16); for (const h of [this.r, this.l]) h.set(h.want, dt ? k : 1);
   }

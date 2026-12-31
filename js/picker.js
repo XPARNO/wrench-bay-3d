@@ -43,6 +43,8 @@ export class Picker {
     if (near) for (let i = 0; i < 8; i++) { this.aim(x + Math.cos(i * PI / 4) * 9, y + Math.sin(i * PI / 4) * 9); if (!list.some(p => !p.fastener && st.part(p.id).on && this.ray.intersectObject(p.object, true).length)) continue; const h = this.front(); if (h?.id && this.parts[h.id].region === region && !this.parts[h.id].fastener) return { id: h.id, mount: false, point: h.point }; }
     return { front };
   }
+  /** Workshop machines carry their controls themselves: which one is this? */
+  machineOf(o) { for (; o; o = o.parent) if (o.userData.machine) return o.userData.machine; return null; }
   stationOf(o) { for (; o; o = o.parent) if (o.userData.station) return o.userData.station; return null; }
   radius(p, point) { const l = p.object.parent.worldToLocal(point.clone()); return Math.hypot(l.y, l.z); }
 }

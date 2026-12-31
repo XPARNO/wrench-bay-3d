@@ -6,6 +6,7 @@ import { CORNER_POS, LUGS, TYPES, STRUT_TILT, STRUT_AT, partList } from './data.
 import { suspensionModels } from './suspension.js';
 import { brakeModels, Hose, HANG, FLUID, PISTON, LINING, fluidColor, hangPose } from './brakes.js';
 import { crankModel } from './stations.js';
+import { liftModels } from './lift.js';
 import { mergeGeometries } from 'addons';
 
 const ease = t => t * t * (3 - 2 * t), clamp = v => Math.min(1, Math.max(0, v));
@@ -51,7 +52,7 @@ export function buildParts(car, lib, stations) {
       const hat = ring(.0335, .0735); for (const [y, z] of LUGS) { const h = new THREE.Path(); h.absarc(z, y, .0075, 0, PI * 2, true); hat.holes.push(h); } k.plate(hat, -.0635, -.057, M.hat, .001);
       k.lathe([[.0735, -.0615], [.0765, -.058], [.0765, -.02], [.088, -.017], [.088, -.013], [.07, -.013], [.07, -.0575]], M.hat); k.cyl(.0035, .003, M.steel, -.0645, .052, .012, 'x', 12);
     },
-    crank(k) { crankModel(k, M); },
+    crank(k) { crankModel(k, M); }, raise(k) { liftModels.raise(k, M); }, lower(k) { liftModels.lower(k, M); }, locks(k) { liftModels.locks(k, M); },
   };
   Object.assign(make, suspensionModels(M, bolt)); const brakes = brakeModels(M, bolt); Object.assign(make, brakes); const studs = k => { for (const [y, z] of LUGS) { k.cyl(.0056, .036, M.zinc, -.0685, y, z, 'x', 14); for (let i = 0; i < 7; i++) k.cyl(.0061, .0012, M.zinc, -.0855 + i * .0034, y, z, 'x', 14); } };
   { const h = make.hubb, r = make.bearing; make.hubb = k => { h(k); studs(k); }; make.hub = k => { make.hubb(k); r(k); }; }

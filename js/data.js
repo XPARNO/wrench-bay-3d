@@ -4,7 +4,9 @@ export const CORNERS = ['Front left', 'Front right', 'Rear left', 'Rear right'];
 export const CORNER_POS = [[-.787, .3224, -1.29], [.787, .3224, -1.29], [-.787, .3224, 1.493], [.787, .3224, 1.493]];
 // Lug positions [y, z] measured from the wheel model itself.
 export const LUGS = [[.043, -.031], [.032, .040], [-.040, .032], [-.029, -.040]];
-export const REGIONS = { front: 'Front axle', rear: 'Rear axle', comp: 'Spring compressor', press: 'Bench press' };
+export const REGIONS = { front: 'Front axle', rear: 'Rear axle', comp: 'Spring compressor', press: 'Bench press', lift: 'Vehicle lift' };
+// The lift rests on one of its safety locks. Heights are fractions of the full travel: what you can do from where.
+export const LIFT = { locks: 7, wheel: 2 / 7, under: 4 / 7, walk: 6 / 7, bay: 2 / 7 };
 
 const UPW = [0, 1, 0], DOWN = [0, -1, 0], IN = [1, 0, 0], OUT = [-1, 0, 0], BACK = [0, 0, 1], FWD = [0, 0, -1];
 // Fastener: axis = the way the tool pushes, handle = where the tool handle hangs, head = how far the head stands proud,
@@ -106,6 +108,10 @@ export const TYPES = {
   // electrical
   battery: P('Battery', 130, 'Electrical', ['clamp0'], { anim: 'battery', needsOpen: 'hood' }),
   clamp:   F('Battery clamp bolt', 10, DOWN, [-.25, 0, -1], { blockedBy: [], needsOpen: 'hood', socket: .8 }),
+  // vehicle lift: the controls on its power unit
+  raise:   { name: 'Raise button', price: 0, control: true, machine: true, tool: 'hand', blockedBy: [] },
+  lower:   { name: 'Lowering lever', price: 0, control: true, machine: true, tool: 'hand', blockedBy: [] },
+  locks:   { name: 'Safety lock release', price: 0, control: true, machine: true, tool: 'hand', blockedBy: [] },
   // spring compressor: the strut comes apart here. The damper sits in the lower clamp and carries the rest.
   damper:  P('Front shock absorber', 110, 'Strut parts', ['spring'], { base: 'strut', pull: [0, .12, .3], pts: [[-.03, .1, 0], [.03, .3, 0]] }),
   spring:  P('Front coil spring', 70, 'Strut parts', ['mount'], { pull: [0, .36, .05], pts: [[-.066, .3, 0], [.066, .3, 0]] }),
@@ -193,6 +199,7 @@ export function partList() {
   const E = R(null); for (const t of ['booster', 'master', 'resv', 'mline', 'absmod']) add('bay:', t, null, t === 'mline' ? [0, 0, 0] : t === 'absmod' ? [0, 0, -.1] : BAY_SHIFT, E); add('bay:', 'rcap', null, [-.4, .9, -1.135], { ...E, child: 'bay:resv' });
   [-1, 1].forEach((s, i) => { add('bay:', 'bsnut', i, [-.4 + s * .122, .72, -1.1348], E); add('bay:', 'mcnut', i, [-.4 + s * .042, .72, -1.2055], E); add('bay:', 'mfit', i, [-.4195, .722, -1.258 - i * .048], E); add('bay:', 'mafit', i, [-.435 + s * .012, .6715, -1.492], E); add('bay:', 'ambolt', i, [-.435 + s * .058, .6, -1.5745], E); });
   for (let i = 0; i < 4; i++) add('bay:', 'lfit', i, [-.471 + i * .024, .6715, -1.53], E);
+  for (const [t, at] of [['raise', [.142, .215, .06]], ['lower', [.095, .02, .1]], ['locks', [-.158, .03, .035]]]) add('lift:', t, null, at, { region: 'lift', station: true });
   const C = { region: 'comp', station: true }, B = { region: 'press', station: true };
   for (const t of ['damper', 'spring', 'mount']) add('comp:', t, null, [0, 0, 0], C); add('comp:', 'bnut', 0, [0, .4945, 0], C); add('comp:', 'crank', null, [.16, .33, .06], C);
   for (const t of ['armb', 'hubb', 'shaftb', 'bushF', 'bushR', 'ball', 'bearing', 'bootO', 'bootI']) add('press:', t, null, [0, 0, 0], B);
